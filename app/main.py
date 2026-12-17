@@ -1,13 +1,35 @@
-from fastapi import FastAPI, Request
+import hashlib
+import hmac
+import os
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request
+
+load_dotenv()
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 
 app = FastAPI()
+
+
+def verify_signature(body: bytes, signature: str) -> bool:
+    expected = "sha256=" + hmac.new(
+        WEBHOOK_SECRET.encode(), body, hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)
+
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
+
 @app.post("/webhook")
 async def webhook(request: Request):
+    body = await request.body()
+    signature = request.headers.get("X-Hub-Signature-256", "")
+    if not verify_signature(body, signature):
+        raise HTTPException(status_code=401, detail="Invalid signature")
+
     payload = await request.json()
 
     # Ping events have no pull_request, so ignore them
