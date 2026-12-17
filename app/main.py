@@ -5,10 +5,17 @@ import os
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 
+from app.db import PREvent, SessionLocal, create_tables
+
 load_dotenv()
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
 
 app = FastAPI()
+
+
+@app.on_event("startup")
+async def startup():
+    await create_tables()
 
 
 def verify_signature(body: bytes, signature: str) -> bool:
@@ -42,4 +49,10 @@ async def webhook(request: Request):
     sha = payload["pull_request"]["head"]["sha"]
 
     print(f"PR #{pr_number} in {repo_name} was {action}, sha={sha}")
+
+    # Save the event to PostgreSQL
+    async with SessionLocal() as session:
+        session.add(PREvent(repo=repo_name, pr_number=pr_number, action=action, sha=sha))
+        await session.commit()
+
     return {"received": True}
