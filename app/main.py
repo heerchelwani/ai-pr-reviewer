@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 
 from app.db import PREvent, SessionLocal, create_tables
+from sqlalchemy import select
 
 load_dotenv()
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
@@ -52,6 +53,13 @@ async def webhook(request: Request):
 
     # Save the event to PostgreSQL
     async with SessionLocal() as session:
+        existing = await session.scalar(
+            select(PREvent).where(PREvent.sha == sha)
+        )
+        if existing:
+            print(f"Duplicate SHA {sha}, skipping")
+            return {"status": "duplicate"}
+
         session.add(PREvent(repo=repo_name, pr_number=pr_number, action=action, sha=sha))
         await session.commit()
 
