@@ -4,9 +4,10 @@ import os
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from sqlalchemy import select
 
 from app.db import PREvent, SessionLocal, create_tables
-from sqlalchemy import select
+from app.tasks import review_pr
 
 load_dotenv()
 WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "")
@@ -62,5 +63,8 @@ async def webhook(request: Request):
 
         session.add(PREvent(repo=repo_name, pr_number=pr_number, action=action, sha=sha))
         await session.commit()
+
+        # Put the review job on the Redis queue for the Celery worker
+        review_pr.delay(repo_name, pr_number, sha)
 
     return {"received": True}
